@@ -2,71 +2,142 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Jogo do Idoso</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Vida do Idoso — jogo de tabuleiro digital que mostra os desafios do dia a dia de pessoas idosas.">
+  <meta name="theme-color" content="#f6efe3">
+  <title>Vida do Idoso — Jogo de Tabuleiro</title>
+  <link rel="icon" href="images/Peão-Vôvo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="playerSetup" class="player-setup">
-    <div class="setup-container">
-      <h2>Bem-vindos ao Jogo!</h2>
-      <div class="player-input">
-        <label for="player1Name">Nome do Jogador 1:</label>
-        <input type="text" id="player1Name" maxlength="20" required>
-      </div>
-      <div class="player-input">
-        <label for="player2Name">Nome do Jogador 2:</label>
-        <input type="text" id="player2Name" maxlength="20" required>
-      </div>
-      <button id="startGameBtn" class="btn btn-green">Iniciar Jogo</button>
-    </div>
-  </div>
+  <header class="topbar">
+    <h1 class="brand"><span aria-hidden="true">👵🏻👴🏻</span> Vida do Idoso</h1>
+    <nav class="topbar-actions" aria-label="Opções do jogo">
+      <button type="button" id="rulesBtn" class="chip"><span aria-hidden="true">📖</span> Como jogar</button>
+      <button type="button" id="soundBtn" class="chip" aria-pressed="true"><span aria-hidden="true">🔊</span> <span class="chip-label">Som ligado</span></button>
+      <button type="button" id="restartBtn" class="chip"><span aria-hidden="true">↺</span> Reiniciar</button>
+    </nav>
+  </header>
 
-  <div class="container">
-    <div id="gameStatus" class="game-status">
-      
-      
-      
-      <div class="dice-controls">
-        <!-- <button id="rollNumberBtn" class="btn btn-green">Lançar Dado Numérico</button> -->
-        <!-- <button id="rollColorBtn" class="btn btn-blue" disabled>Lançar Dado de Cor</button> -->
+  <main class="layout">
+    <section class="board-wrap" aria-label="Tabuleiro">
+      <div id="board" class="board">
+        <div class="board-center">
+          <img class="hero" src="images/idoso.svg" alt="Ilustração de um idoso com bengala — Jogo do Idoso">
+          <div class="control-panel">
+            <p class="turn"><span class="turn-label">Vez de</span> <span id="turnName" class="turn-name">—</span></p>
+            <p id="statusText" class="status" aria-live="polite">Clique no dado para começar.</p>
+            <div class="dice-row">
+              <button type="button" id="numberDieBtn" class="die-btn" aria-describedby="numberDieLabel">
+                <span id="numberDie" class="die" data-value="1" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </span>
+                <span id="numberDieLabel" class="die-caption">Dado numérico</span>
+              </button>
+              <button type="button" id="colorDieBtn" class="die-btn" disabled aria-describedby="colorDieLabel">
+                <span id="colorDie" class="color-die" data-color="" aria-hidden="true"><span class="color-die-text"></span></span>
+                <span id="colorDieLabel" class="die-caption">Dado de cor</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="pawnLayer" class="pawn-layer" aria-hidden="true"></div>
       </div>
-      
-      <div class="dice-display">
-       <button id="rollNumberBtn" class="btn-dado"><div id="numberDice" class="dice"><p>🎲</p></div></button>
-        <button id="rollColorBtn" class="btn-cor" disabled><div id="colorDice" class="color-dice"><p>🟦🟥</p></div></button>
-      </div>
-         <h2 style="color: #474a51;">Vez de <span id="currentPlayerNumber">1</span></h2>
-      <div class="card-overlay"></div>
-      <div id="cardDisplay" class="card-display hidden">
-        <h3 id="cardTitle" class="card-title"></h3>
-        <div id="cardContent" class="card-content"></div>
-        <!-- The button will be added dynamically -->
-      </div>
-    </div>
-    
-    <div id="board" class="board">
-      <div class="board-center">
+    </section>
 
+    <aside class="sidebar">
+      <section class="panel" aria-labelledby="playersTitle">
+        <h2 id="playersTitle" class="panel-title">Jogadores</h2>
+        <ul id="playerList" class="player-list"></ul>
+      </section>
+      <section class="panel panel-log" aria-labelledby="logTitle">
+        <h2 id="logTitle" class="panel-title">Histórico</h2>
+        <ol id="logList" class="log-list" aria-live="off"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Tela inicial -->
+  <dialog id="setupDialog" class="modal">
+    <form id="setupForm" method="dialog" class="modal-body">
+      <img class="modal-hero" src="images/idoso.svg" alt="" width="160" height="160">
+      <h2 class="modal-title">Bem-vindos ao Vida do Idoso!</h2>
+      <p class="modal-lead">Percorram a cidade e descubram como pequenas atitudes tornam o dia a dia de uma pessoa idosa mais fácil — ou mais difícil.</p>
+      <div class="name-field">
+        <img src="images/Peão-Vôvo.svg" alt="" class="name-pawn">
+        <label>Jogador 1
+          <input type="text" id="player1Name" maxlength="16" placeholder="Vovô" autocomplete="off">
+        </label>
       </div>
-      
-      <!-- <div class="rules">
-        <h3>Regras do Jogo:</h3>
-        <ul>
-          <li>Cada jogador lança primeiro o dado numérico e move seu peão</li>
-          <li>Se cair em uma casa com evento, lança o dado de cor (vermelho/azul)</li>
-          <li>A cor determina se o jogador avança ou retrocede casas adicionais</li>
-          <li>Casas vazias não têm efeito especial</li>
-          <li>O primeiro jogador a chegar à casa 24 vence!</li>
-        </ul>
-      </div> -->
-    </div>
-  </div>
-  <button id="toggleSound" class="control-button">
-    🔊 Som
-  </button>
+      <div class="name-field">
+        <img src="images/Peão-Vovó.svg" alt="" class="name-pawn">
+        <label>Jogador 2
+          <input type="text" id="player2Name" maxlength="16" placeholder="Vovó" autocomplete="off">
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-open-rules>Como jogar</button>
+        <button type="submit" class="btn btn-primary">Iniciar jogo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Regras -->
+  <dialog id="rulesDialog" class="modal">
+    <form method="dialog" class="modal-body">
+      <h2 class="modal-title">📖 Como jogar</h2>
+      <ol class="rules">
+        <li>Na sua vez, lance o <strong>dado numérico</strong> e ande com o seu peão.</li>
+        <li>Se parar em uma casa com <strong>local</strong> (supermercado, farmácia, praia…), lance o <strong>dado de cor</strong>.</li>
+        <li><span class="tag tag-blue">Azul</span> é uma situação favorável: você <strong>avança</strong> casas. <span class="tag tag-red">Vermelho</span> é uma situação difícil: você <strong>volta</strong> casas.</li>
+        <li>Depois do efeito da carta, a vez passa para o outro jogador.</li>
+        <li>As <strong>casas livres</strong> 🪑 não têm efeito.</li>
+        <li>Vence quem chegar primeiro à <strong>Chegada</strong> 🏆 (casa 26).</li>
+      </ol>
+      <p class="hint">Dica: use <kbd>Espaço</kbd> ou <kbd>Enter</kbd> para lançar o dado da vez.</p>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">Entendi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Carta -->
+  <dialog id="cardDialog" class="modal card-modal">
+    <form method="dialog" class="modal-body">
+      <div class="card-head">
+        <span id="cardIcon" class="card-icon" aria-hidden="true"></span>
+        <div>
+          <p id="cardKind" class="card-kind"></p>
+          <h2 id="cardTitle" class="modal-title"></h2>
+        </div>
+      </div>
+      <p id="cardText" class="card-text"></p>
+      <p id="cardMove" class="card-move"></p>
+      <div class="modal-actions">
+        <button type="submit" id="cardOk" class="btn btn-primary">Continuar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Vitória -->
+  <dialog id="winDialog" class="modal win-modal">
+    <form method="dialog" class="modal-body">
+      <p class="win-trophy" aria-hidden="true">🏆</p>
+      <h2 id="winTitle" class="modal-title"></h2>
+      <div id="winSummary" class="win-summary"></div>
+      <p class="reflection">Paciência, acessibilidade e respeito transformam situações difíceis em experiências boas. Que tal levar isso para o dia a dia?</p>
+      <div class="modal-actions">
+        <button type="button" id="newPlayersBtn" class="btn btn-ghost">Novos jogadores</button>
+        <button type="submit" id="playAgainBtn" class="btn btn-primary" autofocus>Jogar novamente</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="confetti" class="confetti" aria-hidden="true"></div>
+
   <script src="game-data.js"></script>
   <script src="game.js"></script>
 </body>
