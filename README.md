@@ -8,39 +8,59 @@ Este projeto surgiu a partir de uma ideia de estudantes do curso de Administraç
 
 Para expandir o impacto da proposta, os idealizadores procuraram um desenvolvedor para transformar a experiência em um **jogo digital interativo**, acessível para mais pessoas e adaptado para o meio virtual.
 
+## 🎲 Como jogar
+
+1. Cada jogador, na sua vez, lança o **dado numérico** e anda com o seu peão.
+2. Se parar em uma casa com **local** (supermercado, farmácia, praia…), lança o **dado de cor**:
+   - 🟦 **Azul** — situação favorável: o jogador **avança** casas;
+   - 🟥 **Vermelho** — situação difícil: o jogador **volta** casas.
+3. Depois do efeito da carta, a vez passa para o outro jogador.
+4. As **casas livres** não têm efeito.
+5. Vence quem chegar primeiro à **Chegada** (casa 26).
+
+Atalho: `Espaço` ou `Enter` lança o dado da vez.
+
 ##  Funcionalidades
 
-- Interface visual inspirada em jogos de tabuleiro.
-- Interatividade com eventos e obstáculos que simulam situações da vida do idoso.
-- Sistema de movimentação com jogabilidade multiplayer local.
-- Design com visual intuitivo e agradável.
+- Tabuleiro responsivo: deitado no computador, em pé no celular.
+- Dois jogadores no mesmo dispositivo, com nomes personalizados.
+- Dado numérico com pontos e dado de cor animados.
+- Cartas com 20 locais do dia a dia, cada uma com uma situação favorável e uma difícil.
+- Painel com posição, progresso e quantas situações boas/difíceis cada jogador viveu.
+- Histórico das jogadas e resumo no fim da partida.
+- Acessibilidade: textos grandes, alto contraste, navegação por teclado, leitores de tela
+  e respeito à opção do sistema de reduzir animações.
+- Som com botão liga/desliga (a preferência fica salva).
 
 ## 🛠️ Tecnologias Utilizadas
 
-- **HTML5**
-- **CSS3** (com animações e responsividade)
-- **JavaScript** (para lógica do jogo e manipulação dos dados)
+- **HTML5** (diálogos nativos `<dialog>`)
+- **CSS3** (Grid, container queries, animações)
+- **JavaScript** puro, sem dependências nem etapa de build
 
 ##  Estrutura do Projeto
 
 ```
-📁 Vida-do-Idoso/
-├── index.html         # Estrutura da página principal
-├── styles.css         # Estilo visual e responsividade
-├── game.js            # Lógica principal do jogo
-├── game-data.js       # Dados do jogo (eventos, casas, personagens, etc.)
-└── README.md          # Este arquivo
+📁 jogo-idoso/
+├── index.html      # Estrutura da página
+├── styles.css      # Visual e responsividade
+├── game.js         # Lógica do jogo
+├── game-data.js    # Cartas e ordem das casas do tabuleiro
+├── images/         # Peões e ilustrações
+└── sounds/         # Música e efeitos sonoros
 ```
 
 ##  Como Executar
 
 1. Clone o repositório:
    ```bash
-   git clone https://github.com/seu-usuario/vida-do-idoso.git
+   git clone https://github.com/developmurilo/jogo-idoso.git
    ```
-2. Abra o arquivo `index.html` em seu navegador.
+2. Abra o arquivo `index.html` no navegador.
 
-Não é necessário nenhum servidor ou instalação extra — tudo roda localmente no navegador.
+Também está publicado em https://jogo-idoso.vercel.app/.
+
+Para editar as cartas (textos e quantas casas avança/volta), altere `game-data.js`.
 
 ##  Contribuição
 

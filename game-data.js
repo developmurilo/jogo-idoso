@@ -1,7 +1,9 @@
-// Dados do jogo
+// Dados do jogo (conteúdo original das cartas do jogo de tabuleiro)
+// Cada carta tem um lado azul (situação favorável) e um vermelho (situação difícil).
 const cards = {
   "Supermercado": {
     title: "Supermercado",
+    icon: "🛒",
     blue: {
       description: "O ambiente amplo e tranquilo facilita a locomoção e o acesso aos produtos. Funcionários dispostos a ajudar o idoso tornam a experiência mais confortável.",
       movement: 2
@@ -13,6 +15,7 @@ const cards = {
   },
   "Transporte Público": {
     title: "Transporte Público",
+    icon: "🚌",
     blue: {
       description: "O ônibus com poucas pessoas e a ajuda do motorista para encontrar um bom lugar fazem a experiência de transporte mais segura e confortável para o idoso.",
       movement: 2
@@ -24,6 +27,7 @@ const cards = {
   },
   "Consultório Médico": {
     title: "Consultório Médico",
+    icon: "🩺",
     blue: {
       description: "A atenção do médico e a consulta tranquila são ideais para idosos, que muitas vezes precisam de tempo extra para explicar suas condições e sentir que estão sendo cuidados com paciência.",
       movement: 4
@@ -35,6 +39,7 @@ const cards = {
   },
   "Farmácia": {
     title: "Farmácia",
+    icon: "💊",
     blue: {
       description: "O atendimento rápido e eficiente é especialmente benéfico para os idosos, que podem precisar de ajuda para encontrar e entender os medicamentos que precisam.",
       movement: 3
@@ -46,6 +51,7 @@ const cards = {
   },
   "Academia de Ginástica": {
     title: "Academia de Ginástica",
+    icon: "🏋️",
     blue: {
       description: "Academias adaptadas para a terceira idade com profissionais treinados garantem um ambiente seguro e eficaz para os idosos se exercitarem de acordo com suas limitações.",
       movement: 1
@@ -57,6 +63,7 @@ const cards = {
   },
   "Consultoria de Imóveis": {
     title: "Consultoria de Imóveis",
+    icon: "🏠",
     blue: {
       description: "Corretores pacientes que explicam claramente as opções de imóveis são ideais para idosos, que podem precisar de mais tempo e explicações detalhadas.",
       movement: 4
@@ -68,6 +75,7 @@ const cards = {
   },
   "Festa de Família": {
     title: "Festa de Família",
+    icon: "🎉",
     blue: {
       description: "O ambiente acolhedor e o cuidado com o conforto do idoso em uma festa de família são fundamentais para garantir que ele se sinta incluído e bem atendido.",
       movement: 2
@@ -79,6 +87,7 @@ const cards = {
   },
   "Praia": {
     title: "Praia",
+    icon: "🏖️",
     blue: {
       description: "Uma praia acessível, com boa infraestrutura de cadeiras, guarda-sóis e água agradável, é ideal para idosos que querem desfrutar de um passeio relaxante à beira-mar.",
       movement: 1
@@ -90,6 +99,7 @@ const cards = {
   },
   "Mercado Municipal": {
     title: "Mercado Municipal",
+    icon: "🧺",
     blue: {
       description: "Um mercado bem-organizado e com vendedores gentis torna a experiência de compras mais tranquila e acessível para idosos.",
       movement: 2
@@ -101,6 +111,7 @@ const cards = {
   },
   "Visita ao Shopping": {
     title: "Visita ao Shopping",
+    icon: "🛍️",
     blue: {
       description: "Um shopping confortável com bancos e atendimento paciente é perfeito para idosos, permitindo-lhes fazer compras ou passeios com mais facilidade e descanso.",
       movement: 2
@@ -112,6 +123,7 @@ const cards = {
   },
   "Caminhada no Parque": {
     title: "Caminhada no Parque",
+    icon: "🌳",
     blue: {
       description: "Trilhas acessíveis e bancos para descanso fazem do parque um local ideal para idosos se conectarem com a natureza e realizarem caminhadas tranquilas.",
       movement: 1
@@ -123,6 +135,7 @@ const cards = {
   },
   "Restaurante": {
     title: "Restaurante",
+    icon: "🍽️",
     blue: {
       description: "Um restaurante tranquilo, acessível e com garçons atenciosos proporciona uma refeição agradável e sem estresse para os idosos.",
       movement: 2
@@ -134,6 +147,7 @@ const cards = {
   },
   "Clínica de Fisioterapia": {
     title: "Clínica de Fisioterapia",
+    icon: "🦽",
     blue: {
       description: "Uma clínica bem equipada, com fisioterapeutas atenciosos que adaptam os exercícios, ajuda os idosos a se recuperarem de lesões e a melhorar sua mobilidade com segurança.",
       movement: 3
@@ -145,6 +159,7 @@ const cards = {
   },
   "Visita ao Museu": {
     title: "Visita ao Museu",
+    icon: "🏛️",
     blue: {
       description: "Um museu acessível com áreas de descanso e guias claros facilita a visita para idosos, permitindo que aproveitem as exposições sem dificuldade.",
       movement: 2
@@ -156,6 +171,7 @@ const cards = {
   },
   "Piquenique no Jardim": {
     title: "Piquenique no Jardim",
+    icon: "🌷",
     blue: {
       description: "Bancos confortáveis e sombra em um jardim bem-cuidado são ideais para um piquenique relaxante, proporcionando um ambiente tranquilo para os idosos.",
       movement: 3
@@ -167,6 +183,7 @@ const cards = {
   },
   "Serviço de Atendimento ao Cliente": {
     title: "Serviço de Atendimento ao Cliente",
+    icon: "📞",
     blue: {
       description: "Atendimento paciente e eficiente é fundamental para resolver problemas de forma tranquila, especialmente para idosos que podem ter dificuldades em explicar suas questões.",
       movement: 4
@@ -178,6 +195,7 @@ const cards = {
   },
   "Academia ao Ar Livre": {
     title: "Academia ao Ar Livre",
+    icon: "🤸",
     blue: {
       description: "Uma academia ao ar livre adaptada para a terceira idade, com equipamentos apropriados, oferece uma forma segura e agradável de exercício para os idosos.",
       movement: 1
@@ -189,6 +207,7 @@ const cards = {
   },
   "Clube Aquático": {
     title: "Clube Aquático",
+    icon: "🏊",
     blue: {
       description: "A presença de profissionais treinados e o ambiente aquático seguro tornam o clube aquático uma excelente opção para idosos que precisam de atividades de baixo impacto.",
       movement: 1
@@ -200,6 +219,7 @@ const cards = {
   },
   "Farmácia Popular": {
     title: "Farmácia Popular",
+    icon: "🏥",
     blue: {
       description: "A farmácia oferece medicamentos acessíveis e atendimento eficiente, o que facilita a compra de remédios para idosos.",
       movement: 2
@@ -211,6 +231,7 @@ const cards = {
   },
   "Biblioteca": {
     title: "Biblioteca",
+    icon: "📚",
     blue: {
       description: "Uma biblioteca tranquila, com assentos confortáveis e fácil acesso aos livros, proporciona um ambiente acolhedor e acessível para os idosos.",
       movement: 1
@@ -222,6 +243,20 @@ const cards = {
   }
 };
 
+// Ordem das 26 casas do tabuleiro (índice 0 = Início, 25 = Fim).
 const locationNames = [
-"Inicio","Supermercado","Transporte Público","Consultório Médico","Farmácia","Vazio","Academia de Ginástica", "Consultoria de Imóveis", "Festa de Família","Praia","Vazio", "Mercado Municipal", "Visita ao Shopping", "Caminhada no Parque", "Restaurante","Vazio","Clínica de Fisioterapia", "Visita ao Museu","Piquenique no Jardim", "Serviço de Atendimento ao Cliente", "Academia ao Ar Livre", "Clube Aquático","Farmácia Popular","Vazio","Biblioteca","Fim"
+  "Início",
+  "Supermercado", "Transporte Público", "Consultório Médico", "Farmácia", "Vazio",
+  "Academia de Ginástica", "Consultoria de Imóveis", "Festa de Família", "Praia", "Vazio",
+  "Mercado Municipal", "Visita ao Shopping", "Caminhada no Parque", "Restaurante", "Vazio",
+  "Clínica de Fisioterapia", "Visita ao Museu", "Piquenique no Jardim", "Serviço de Atendimento ao Cliente",
+  "Academia ao Ar Livre", "Clube Aquático", "Farmácia Popular", "Vazio", "Biblioteca",
+  "Fim"
 ];
+
+// Casas especiais (sem carta)
+const specialCells = {
+  "Início": { label: "Início", icon: "🏁" },
+  "Vazio": { label: "Casa livre", icon: "🪑" },
+  "Fim": { label: "Chegada", icon: "🏆" }
+};

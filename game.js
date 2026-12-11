@@ -1,590 +1,604 @@
-// Estado do jogo
-const gameState = {
-  players: [
-    { id: 1, position: 0, name: '' },
-    { id: 2, position: 0, name: '' }
-  ],
-  currentPlayer: 0,
-  numberDice: null,
-  colorDice: null,
-  diceRolling: false,
-  waitingForColorDice: false,
-  winner: null
-};
+/* Vida do Idoso — lógica do jogo
+ *
+ * Regras (iguais às do jogo de tabuleiro original):
+ *  1. Na sua vez, o jogador lança o dado numérico (1–6) e anda casa a casa.
+ *  2. Se parar em uma casa com carta, lança o dado de cor:
+ *     azul = situação favorável (avança), vermelho = situação difícil (volta).
+ *  3. Depois do efeito da carta a vez passa (não há efeito em cadeia).
+ *  4. Casas livres não têm efeito. Vence quem chegar primeiro à última casa.
+ */
+(() => {
+  'use strict';
 
-// Audio elements
-const audio = {
-  backgroundMusic: new Audio('sounds/background-music.mp3'),
-  diceRoll: new Audio('sounds/dice-roll.wav'),
-  playerMove: new Audio('sounds/player-move.wav'),
-  victory: new Audio('sounds/victory.mp3'),
-  cardBenefit: new Audio('sounds/win-sound.wav'), // Novo som para card azul
-  cardPenalty: new Audio('sounds/fail-sound.wav')  // Novo som para card vermelho
-};
+  // ---------- Constantes ----------
+  const START = 0;
+  const FINISH = locationNames.length - 1; // 25
+  const PLAYER_DEFS = [
+    { defaultName: 'Vovô', pawn: 'images/Peão-Vôvo.svg', className: 'p1' },
+    { defaultName: 'Vovó', pawn: 'images/Peão-Vovó.svg', className: 'p2' }
+  ];
+  const MAX_LOG = 40;
+  const STORAGE_SOUND = 'vidaIdoso.sound';
 
-// Add sound control functions
-function playSound(soundType) {
-  switch(soundType) {
-    case 'dice':
-      audio.diceRoll.currentTime = 0;
-      audio.diceRoll.play();
-      break;
-    case 'move':
-      audio.playerMove.currentTime = 0;
-      audio.playerMove.play();
-      break;
-    case 'victory':
-      audio.backgroundMusic.pause();
-      audio.victory.play();
-      break;
-    case 'background':
-      audio.backgroundMusic.play();
-      break;
-  }
-}
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const portraitQuery = window.matchMedia('(max-width: 760px) and (orientation: portrait)');
 
-// Configure background music to loop
-audio.backgroundMusic.loop = true;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, reduceMotion.matches ? Math.min(ms, 120) : ms));
+  const $ = (id) => document.getElementById(id);
+  const randInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+  const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-let soundButton = document.getElementById('toggleSound');
-soundButton.addEventListener('click', () => {
-  if (audio.backgroundMusic.paused) {
-    audio.backgroundMusic.play();
-    soundButton.textContent = '🔊 Som';
-  } else {
-    audio.backgroundMusic.pause();
-    soundButton.textContent = '🔈Mudo';
-  }
-});
+  // ---------- Elementos ----------
+  const el = {
+    board: $('board'),
+    pawnLayer: $('pawnLayer'),
+    turnName: $('turnName'),
+    status: $('statusText'),
+    numberBtn: $('numberDieBtn'),
+    numberDie: $('numberDie'),
+    colorBtn: $('colorDieBtn'),
+    colorDie: $('colorDie'),
+    playerList: $('playerList'),
+    logList: $('logList'),
+    soundBtn: $('soundBtn'),
+    setupDialog: $('setupDialog'),
+    setupForm: $('setupForm'),
+    rulesDialog: $('rulesDialog'),
+    cardDialog: $('cardDialog'),
+    winDialog: $('winDialog'),
+    confetti: $('confetti')
+  };
 
-// Elementos do DOM
-const elements = {
-  board: document.getElementById('board'),
-  currentPlayerNumber: document.getElementById('currentPlayerNumber'),
-  rollNumberBtn: document.getElementById('rollNumberBtn'),
-  rollColorBtn: document.getElementById('rollColorBtn'),
-  numberDice: document.getElementById('numberDice'),
-  colorDice: document.getElementById('colorDice'),
-  cardDisplay: document.getElementById('cardDisplay'),
-  cardTitle: document.getElementById('cardTitle'),
-  cardContent: document.getElementById('cardContent')
-};
+  // ---------- Estado ----------
+  // phase: 'setup' | 'roll' | 'busy' | 'color' | 'over'
+  const state = {
+    players: [],
+    current: 0,
+    phase: 'setup',
+    turnToken: 0 // invalida animações pendentes ao reiniciar
+  };
+  let cellEls = [];
 
-/// Inicialização do tabuleiro - Espiral Retangular Corrigido e Deitado
-function initializeBoard() {
-  // Add the center div with the image
-  elements.board.innerHTML = 
-    '<div class="board-center"><img src="images/idoso.svg" alt="Ilustração Idoso"></div>'; 
-  
-  // Dimensões do tabuleiro e células (Layout Deitado e Casas Maiores)
-  const boardWidth = 1350 // Conforme CSS
-  const boardHeight = 850;  // Conforme CSS
-  const cellWidth = 110;   // Aumentado
-  const cellHeight = 130;  // Aumentado
-  const spacing = 30; // Reduzido para caber melhor
-  const numCells = 26;
+  const currentPlayer = () => state.players[state.current];
+  const cardAt = (pos) => cards[locationNames[pos]] || null;
 
-  // Limpa o tabuleiro antes de adicionar novas células (exceto o centro)
-  const existingCells = elements.board.querySelectorAll('.cell');
-  existingCells.forEach(cell => cell.remove());
-
-  // Cálculo das dimensões da grade base
-  const cellsAcross = Math.floor((boardWidth - spacing) / (cellWidth + spacing));
-  const cellsDown = Math.floor((boardHeight - spacing) / (cellHeight + spacing));
-
-  // Posição inicial e centralização
-  const totalSpiralWidth = cellsAcross * (cellWidth + spacing) - spacing;
-  const totalSpiralHeight = cellsDown * (cellHeight + spacing) - spacing;
-  let x = (boardWidth - totalSpiralWidth) / 2;
-  let y = (boardHeight - totalSpiralHeight) / 2;
-
-  // Garante que x e y não sejam negativos se o cálculo der errado
-  x = Math.max(spacing, x);
-  y = Math.max(spacing, y);
-
-  let dx = cellWidth + spacing; // Movimento inicial para a direita
-  let dy = 0;
-  let minX = x;
-  let minY = y;
-  // Limites máximos baseados na primeira camada calculada
-  let maxX = x + (cellsAcross - 1) * (cellWidth + spacing);
-  let maxY = y + (cellsDown - 1) * (cellHeight + spacing);
-  
-  let direction = 0; // 0: right, 1: down, 2: left, 3: up
-
-  for (let i = 0; i < numCells; i++) {
-    const locationName = locationNames[i];
-    const hasCard = cards[locationName] !== undefined;
-    const isFinal = i >= (numCells - 1);
-    
-    const cell = document.createElement("div");
-    cell.className = `cell ${hasCard ? "has-card" : "empty"} ${isFinal ? "final" : ""}`;
-    cell.dataset.cellIndex = i;
-    
-    cell.innerHTML = `
-      <span class="cell-number">${i + 1}</span>
-      <span class="cell-name">${locationName}</span>
-      <div class="players"></div>
-    `;
-
-    // Define a posição da célula atual
-    cell.style.position = "absolute";
-    // Arredonda para evitar problemas de pixel fracionado
-    cell.style.left = `${Math.round(x)}px`; 
-    cell.style.top = `${Math.round(y)}px`;
-    
-    elements.board.appendChild(cell);
-
-    // Lógica de mudança de direção
-    let moved = false;
-    switch (direction) {
-      case 0: // Movendo para a direita
-        if (x + dx <= maxX) { x += dx; moved = true; }
-        if (!moved || x + (cellWidth + spacing) > maxX + spacing/2) { // Prepara para virar
-          direction = 1; dx = 0; dy = cellHeight + spacing;
-          minY += cellHeight + spacing; 
-          if (!moved) { y += dy; moved = true; } // Move se não conseguiu ir para direita
-        }
-        break;
-      case 1: // Movendo para baixo
-        if (y + dy <= maxY) { y += dy; moved = true; }
-        if (!moved || y + (cellHeight + spacing) > maxY + spacing/2) {
-          direction = 2; dx = -(cellWidth + spacing); dy = 0;
-          maxX -= cellWidth + spacing;
-          if (!moved) { x += dx; moved = true; }
-        }
-        break;
-      case 2: // Movendo para a esquerda
-        if (x + dx >= minX) { x += dx; moved = true; }
-         if (!moved || x + dx < minX - spacing/2) {
-          direction = 3; dx = 0; dy = -(cellHeight + spacing);
-          maxY -= cellHeight + spacing;
-          if (!moved) { y += dy; moved = true; }
-        }
-        break;
-      case 3: // Movendo para cima
-        if (y + dy >= minY) { y += dy; moved = true; }
-        if (!moved || y + dy < minY - spacing/2) {
-          direction = 0; dx = cellWidth + spacing; dy = 0;
-          minX += cellWidth + spacing;
-          if (!moved) { x += dx; moved = true; }
-        }
-        break;
-    }
-    // Fallback se algo der muito errado
-    if (!moved && i < numCells -1) {
-        console.error("Falha ao calcular próxima posição no espiral", i, direction, x, y, minX, maxX, minY, maxY);
-        // Tenta avançar na direção atual como último recurso
-        x += dx;
-        y += dy;
-    }
-
-  }
-  
-  updatePlayerPositions();
-}
-
-// Atualização das posições dos jogadores
-function updatePlayerPositions() {
-  const cells = elements.board.getElementsByClassName("cell");
-  
-  // Remove players from old cells if they exist
-  document.querySelectorAll(".player").forEach(p => p.remove());
-
-  // Place players in their current cells
-  gameState.players.forEach(player => {
-    if (player.position < 26) { // Only place if on board
-      const targetCell = cells[player.position];
-      if (!targetCell) return; // Safety check
-
-      let playerDiv = document.querySelector(`.player-${player.id}`);
-      
-      // Create player element if it doesn't exist
-      if (!playerDiv) {
-        playerDiv = document.createElement("div");
-        playerDiv.className = `player player-${player.id}`;
-        const playerIcon = document.createElement("img");
-        // Usando ícones diferentes para cada jogador
-        playerIcon.src = player.id === 1 ? 'images/Peão-Vôvo.svg' : 'images/Peão-Vovó.svg';
-        playerIcon.alt = `Jogador ${player.id}`;
-        playerDiv.appendChild(playerIcon);
-        elements.board.appendChild(playerDiv); // Append to board for absolute positioning
-      }
-
-      // Calculate target position based on cell center
-      const cellRect = targetCell.getBoundingClientRect();
-      const boardRect = elements.board.getBoundingClientRect();
-      
-      // Calculate position relative to the board container
-      const targetX = cellRect.left - boardRect.left + (cellRect.width / 2) - (playerDiv.offsetWidth / 2);
-      const targetY = cellRect.top - boardRect.top + (cellRect.height / 2) - (playerDiv.offsetHeight / 2);
-
-      // Apply new position using style for smooth transition
-      playerDiv.style.left = `${targetX}px`;
-      playerDiv.style.top = `${targetY}px`;
-    }
-  });
-}
-
-// Movimento do jogador com animação em arco
-function movePlayer(steps, isSecondaryMovement = false) {
-    const player = gameState.players[gameState.currentPlayer];
-    const startPosition = player.position;
-    const targetPosition = Math.max(0, Math.min(25, startPosition + steps));
-    const playerDiv = document.querySelector(`.player-${player.id}`);
-    const cells = elements.board.getElementsByClassName("cell");
-    const animationDuration = 500; // Corresponde à duração da transição CSS
-
-    if (!playerDiv) {
-        console.error("Elemento do jogador não encontrado!");
-        // Tenta recuperar ou apenas avança o turno
-        if (steps !== 0) { // Evita loop infinito se o movimento for 0
-           player.position = targetPosition;
-           updatePlayerPositions(); // Tenta posicionar corretamente
-        }
-        finishMovement(); // Finaliza mesmo sem animação
-        return;
-    }
-
-    // Função para mover um passo com arco
-    function moveOneStepArc(currentPos) {
-        const nextPos = steps > 0 ? currentPos + 1 : currentPos - 1;
-
-        // Verifica se chegou ao destino ou ultrapassou
-        if ((steps > 0 && currentPos >= targetPosition) || (steps < 0 && currentPos <= targetPosition)) {
-            player.position = targetPosition; // Garante a posição final correta
-            // Remove qualquer transformação residual
-            playerDiv.style.transform = "translateY(0px)";
-            updatePlayerPositions(); // Atualiza a posição final visualmente
-            setTimeout(finishMovement, 100); // Pequeno delay antes de finalizar
-            return;
-        }
-
-        // Define a posição lógica para o próximo passo
-        player.position = nextPos;
-
-        // Pega as coordenadas da célula atual e da próxima
-        const currentCell = cells[currentPos];
-        const nextCell = cells[nextPos];
-        if (!currentCell || !nextCell) {
-            console.error("Célula atual ou próxima não encontrada!");
-            player.position = targetPosition; // Tenta ir para o final
-            updatePlayerPositions();
-            finishMovement();
-            return;
-        }
-
-        const boardRect = elements.board.getBoundingClientRect();
-        const nextCellRect = nextCell.getBoundingClientRect();
-
-        // Calcula as coordenadas de destino (centro da próxima célula)
-        const targetX = nextCellRect.left - boardRect.left + (nextCellRect.width / 2) - (playerDiv.offsetWidth / 2);
-        const targetY = nextCellRect.top - boardRect.top + (nextCellRect.height / 2) - (playerDiv.offsetHeight / 2);
-
-        // 1. Aplica o salto inicial (transformação para cima)
-        playerDiv.style.transform = "translateY(-40px)"; // Ajuste a altura do salto conforme necessário
-
-        // 2. Após um pequeno delay ou no próximo frame, inicia a transição para a nova posição
-        // O CSS cuidará da transição suave de top/left e do arco para baixo (transform Y voltando a 0)
-        playSound('move');
-        requestAnimationFrame(() => {
-            playerDiv.style.left = `${targetX}px`;
-            playerDiv.style.top = `${targetY}px`;
-            playerDiv.style.transform = "translateY(0px)"; // Volta para a posição Y normal ao aterrissar
-        });
-
-        // 3. Aguarda a duração da animação e chama o próximo passo
-        setTimeout(() => {
-            moveOneStepArc(nextPos);
-        }, animationDuration + 50); // Adiciona um pequeno buffer
-    }
-
-    function finishMovement() {
-        if(playerDiv) playerDiv.style.transform = "translateY(0px)";
-        
-        if (player.position >= 25 && steps > 0) {
-            endGame();
-            return;
-        }
-
-        const locationName = locationNames[player.position];
-        const card = cards[locationName];
-
-        // Se for movimento secundário (após carta), sempre passa o turno
-        if (isSecondaryMovement) {
-            gameState.waitingForColorDice = false;
-            elements.rollColorBtn.disabled = true;
-            setTimeout(nextTurn, 500);
-            return;
-        }
-
-        // Se tem carta e não é movimento secundário, espera o dado de cor
-        if (card && !isSecondaryMovement) {
-            gameState.waitingForColorDice = true;
-            elements.rollColorBtn.disabled = false;
-        } else {
-            // Se não tem carta, passa a vez imediatamente
-            gameState.waitingForColorDice = false;
-            elements.rollColorBtn.disabled = true;
-            nextTurn();
-        }
-    }
-
-    // Inicia o movimento a partir da posição atual
-    moveOneStepArc(startPosition);
-}
-
-// Lançamento do dado numérico
-function rollNumberDice() {
-  if (gameState.diceRolling) return;
-  
-  playSound('dice');
-  gameState.diceRolling = true;
-  elements.rollNumberBtn.disabled = true;
-  elements.numberDice.classList.add('rolling');
-  
-  let rollCount = 0;
-  const totalRolls = 10;
-  
-  const rollInterval = setInterval(() => {
-    const tempResult = Math.floor(Math.random() * 6) + 1;
-    elements.numberDice.textContent = '🎲'
-    rollCount++;
-    
-    if (rollCount >= totalRolls) {
-      clearInterval(rollInterval);
-      const finalResult = Math.floor(Math.random() * 6) + 1;
-      elements.numberDice.textContent = `${finalResult}`
-      elements.numberDice.classList.remove('rolling');
-      gameState.diceRolling = false;
-      gameState.numberDice = finalResult;
-      
-      setTimeout(() => movePlayer(finalResult), 500);
-    }
-  }, 100);
-}
-
-// Lançamento do dado de cor
-function rollColorDice() {
-    if (!gameState.waitingForColorDice || gameState.diceRolling) return;
-    
-    playSound('dice');
-    gameState.diceRolling = true;
-    elements.rollColorBtn.disabled = true;
-    elements.colorDice.classList.add('color-dice-rolling');
-    elements.colorDice.textContent = '';
-    
-    setTimeout(() => {
-        const result = Math.random() < 0.5 ? 'red' : 'blue';
-        gameState.colorDice = result;
-        
-        elements.colorDice.style.backgroundColor = result;
-        elements.colorDice.classList.remove('color-dice-rolling');
-        gameState.diceRolling = false;
-        
-        const currentCard = cards[locationNames[gameState.players[gameState.currentPlayer].position]];
-        if (currentCard) {
-            const movement = result === 'blue' ? 
-                currentCard.blue.movement :
-                currentCard.red.movement;
-            
-            updateCardDisplay(currentCard, result);
-            showCard(currentCard);
-            
-            const dismissBtn = document.querySelector('.card-dismiss');
-            if (dismissBtn) {
-                dismissBtn.onclick = () => {
-                    hideCard();
-                    gameState.waitingForColorDice = false;
-                    // Passa true para indicar que é um movimento secundário
-                    movePlayer(movement, true);
-                };
-            }
-        }
-    }, 1000);
-}
-
-// Atualização do display da carta
-function showCard(card) {
-    const cardDisplay = document.getElementById('cardDisplay');
-    const cardOverlay = document.querySelector('.card-overlay');
-    
-    // Remove hidden class and show overlay
-    cardDisplay.classList.remove('hidden');
-    cardOverlay.style.display = 'block';
-    
-    // Create dismiss button if it doesn't exist
-    let dismissBtn = cardDisplay.querySelector('.card-dismiss');
-    if (!dismissBtn) {
-        dismissBtn = document.createElement('button');
-        dismissBtn.className = 'card-dismiss';
-        dismissBtn.textContent = 'OK';
-        cardDisplay.appendChild(dismissBtn);
-    }
-    
-    // Show card with animation
-    requestAnimationFrame(() => {
-        cardOverlay.classList.add('active');
-        cardDisplay.classList.add('show', 'animate');
-    });
-}
-
-function hideCard() {
-    const cardDisplay = document.getElementById('cardDisplay');
-    const cardOverlay = document.querySelector('.card-overlay');
-    const dismissBtn = cardDisplay.querySelector('.card-dismiss');
-    
-    // Hide card with animation
-    cardDisplay.classList.remove('show', 'animate');
-    cardOverlay.classList.remove('active');
-    
-    // Wait for animation to complete before hiding completely
-    setTimeout(() => {
-        cardDisplay.classList.add('hidden');
-        cardOverlay.style.display = 'none';
-        // Remove the dismiss button
-        if (dismissBtn) {
-            dismissBtn.remove();
-        }
-    }, 400);
-}
-
-function updateCardDisplay(card, color) {
-    const content = color === 'blue' ? card.blue : card.red;
-    
-    elements.cardTitle.textContent = card.title;
-    elements.cardContent.className = `card-content ${color}`;
-    elements.cardContent.innerHTML = `
-        <p>${content.description}</p>
-        <p class="movement">
-            ${color === 'blue' ? 
-                `Avance ${content.movement} casas` : 
-                `Volte ${Math.abs(content.movement)} casas`}
-        </p>
-    `;
-    
-    // Toca o som específico do card
-    if (color === 'blue') {
-        audio.cardBenefit.play();
-    } else {
-        audio.cardPenalty.play();
-    }
-}
-
-// Próximo turno
-function nextTurn() {
-  if (gameState.winner) return; // Don't change turns if game is over
-  
-  // Limpa qualquer estado pendente do turno atual
-  gameState.waitingForColorDice = false;
-  elements.rollColorBtn.disabled = true;
-  
-  // Passa para o próximo jogador
-  gameState.currentPlayer = gameState.currentPlayer === 0 ? 1 : 0;
-  
-  // Habilita o botão de dado numérico para o novo jogador
-  elements.rollNumberBtn.disabled = false;
-  
-  // Atualiza o indicador de turno
-  updatePlayerTurn();
-}
-
-// Fim do jogo
-function endGame() {
-    playSound('victory');
-    const winner = gameState.players[gameState.currentPlayer];
-    gameState.winner = winner.id;
-    
-    // Create victory card data
-    const victoryCard = {
-        title: '🎉 Fim do Jogo! 🎉',
-        blue: {
-            description: `Parabéns ${winner.name}!\nVocê venceu o jogo!`,
-            movement: 0
-        }
+  // ---------- Som ----------
+  const Sound = (() => {
+    const files = {
+      music: 'sounds/background-music.mp3',
+      dice: 'sounds/dice-roll.mp3',
+      step: 'sounds/player-move.mp3',
+      good: 'sounds/win-sound.mp3',
+      bad: 'sounds/fail-sound.mp3',
+      victory: 'sounds/victory.mp3'
     };
-    
-    // Show victory card
-    updateCardDisplay(victoryCard, 'blue');
-    showCard(victoryCard);
-    // Update the dismiss button to restart the game
-    const dismissBtn = document.querySelector('.card-dismiss');
-    if (dismissBtn) {
-        dismissBtn.textContent = 'Jogar Novamente';
-        dismissBtn.onclick = () => {
-            hideCard();
-            resetGame();
-        };
+    const cache = {};
+    let enabled = true;
+    let musicWanted = false;
+    try { enabled = localStorage.getItem(STORAGE_SOUND) !== 'off'; } catch (_) { /* sem storage */ }
+
+    function get(name) {
+      if (!cache[name]) {
+        const a = new Audio(files[name]);
+        a.preload = 'auto';
+        if (name === 'music') { a.loop = true; a.volume = 0.3; }
+        if (name === 'step') a.volume = 0.6;
+        cache[name] = a;
+      }
+      return cache[name];
     }
-    
-    // Disable all game controls
-    elements.rollNumberBtn.disabled = true;
-    elements.rollColorBtn.disabled = true;
-}
+    function play(name) {
+      if (name === 'music') musicWanted = true;
+      if (!enabled) return;
+      const a = get(name);
+      if (name !== 'music') a.currentTime = 0;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => { /* autoplay bloqueado: ignora */ });
+    }
+    function stop(name) {
+      if (name === 'music') musicWanted = false;
+      if (cache[name]) cache[name].pause();
+    }
+    function preload() { Object.keys(files).forEach(get); }
+    function setEnabled(on) {
+      enabled = on;
+      try { localStorage.setItem(STORAGE_SOUND, on ? 'on' : 'off'); } catch (_) { /* ok */ }
+      if (!on) Object.values(cache).forEach((a) => a.pause());
+      else if (musicWanted) play('music');
+    }
+    return { play, stop, preload, setEnabled, isEnabled: () => enabled };
+  })();
 
-// Add new function to reset the game
-function resetGame() {
-    // Reset player positions
-    gameState.players.forEach(player => {
-        player.position = 0;
-    });
-    
-    // Reset game state
-    gameState.currentPlayer = 0;
-    gameState.winner = null;
-    gameState.waitingForColorDice = false;
-    gameState.diceRolling = false;
-    
-    // Reset dice displays
-    elements.numberDice.textContent = '';
-    elements.colorDice.textContent = '';
-    elements.colorDice.style.backgroundColor = '';
-    
-    // Enable roll number button for first player
-    elements.rollNumberBtn.disabled = false;
-    elements.rollColorBtn.disabled = true;
-    
-    // Update player positions on board
-    updatePlayerPositions();
-    
-    // Update turn display
-    updatePlayerTurn();
-    
-    // Reset and start background music
-    audio.backgroundMusic.currentTime = 0;
-    playSound('background');
-}
-
-// Add new function to handle game start
-function startGame() {
-  const player1Name = document.getElementById('player1Name').value.trim();
-  const player2Name = document.getElementById('player2Name').value.trim();
-  
-  if (!player1Name || !player2Name) {
-    alert('Por favor, insira os nomes dos dois jogadores!');
-    return;
+  function renderSoundButton() {
+    const on = Sound.isEnabled();
+    el.soundBtn.setAttribute('aria-pressed', String(on));
+    el.soundBtn.querySelector('[aria-hidden]').textContent = on ? '🔊' : '🔈';
+    el.soundBtn.querySelector('.chip-label').textContent = on ? 'Som ligado' : 'Som desligado';
   }
-  
-  gameState.players[0].name = player1Name;
-  gameState.players[1].name = player2Name;
-  
-  document.getElementById('playerSetup').style.display = 'none';
-  initializeBoard();
-  updatePlayerTurn();
-  playSound('background');
-}
 
-// Event listeners
-elements.rollNumberBtn.addEventListener('click', rollNumberDice);
-elements.rollColorBtn.addEventListener('click', rollColorDice);
-document.getElementById('startGameBtn').addEventListener('click', startGame);
+  // ---------- Tabuleiro ----------
+  // Percurso em volta do tabuleiro, no sentido horário a partir do canto superior esquerdo.
+  function perimeterPath(cols, rows) {
+    const path = [];
+    for (let c = 1; c <= cols; c++) path.push([1, c]);
+    for (let r = 2; r <= rows; r++) path.push([r, cols]);
+    for (let c = cols - 1; c >= 1; c--) path.push([rows, c]);
+    for (let r = rows - 1; r >= 2; r--) path.push([r, 1]);
+    return path;
+  }
 
-// Inicialização do jogo
-initializeBoard();
+  function buildBoard() {
+    cellEls.forEach((c) => c.remove());
+    const frag = document.createDocumentFragment();
+    cellEls = locationNames.map((name, i) => {
+      const card = cards[name];
+      const special = specialCells[name];
+      const cell = document.createElement('div');
+      let kind = 'card';
+      if (i === START) kind = 'start';
+      else if (i === FINISH) kind = 'finish';
+      else if (!card) kind = 'free';
+      cell.className = `cell cell-${kind}`;
+      cell.dataset.index = String(i);
 
-function updatePlayerTurn() {
-  const currentPlayer = gameState.players[gameState.currentPlayer];
-  const playerColor = currentPlayer.id === 1 ? '#0057ed' : '#ff1904'; // Azul para jogador 1, Vermelho para jogador 2
-  elements.currentPlayerNumber.innerHTML = `<span style="color: ${playerColor}">${currentPlayer.name}</span>`;
-}
+      const label = card ? card.title : special.label;
+      const icon = card ? card.icon : special.icon;
+      cell.setAttribute('role', 'img');
+      cell.setAttribute('aria-label', `Casa ${i + 1}: ${label}`);
+      cell.title = `Casa ${i + 1} — ${label}`;
+      cell.innerHTML = `
+        <span class="cell-num">${i + 1}</span>
+        <span class="cell-icon" aria-hidden="true">${icon}</span>
+        <span class="cell-name"></span>`;
+      cell.querySelector('.cell-name').textContent = label;
+      frag.appendChild(cell);
+      return cell;
+    });
+    el.board.insertBefore(frag, el.pawnLayer);
+    applyLayout();
+  }
 
+  function applyLayout() {
+    const portrait = portraitQuery.matches;
+    const cols = portrait ? 6 : 9;
+    const rows = portrait ? 9 : 6;
+    const path = perimeterPath(cols, rows);
+    el.board.style.setProperty('--cols', cols);
+    el.board.style.setProperty('--rows', rows);
+    el.board.classList.toggle('is-portrait', portrait);
+    const center = el.board.querySelector('.board-center');
+    center.style.gridRow = `2 / ${rows}`;
+    center.style.gridColumn = `2 / ${cols}`;
+    cellEls.forEach((cell, i) => {
+      const [r, c] = path[i];
+      cell.style.gridRow = String(r);
+      cell.style.gridColumn = String(c);
+      // Direção do percurso (para a setinha que indica o caminho)
+      const next = path[i + 1];
+      let dir = '';
+      if (next) dir = next[0] > r ? 'down' : next[0] < r ? 'up' : next[1] > c ? 'right' : 'left';
+      cell.dataset.dir = dir;
+    });
+    placeAllPawns(false);
+  }
+
+  // ---------- Peões ----------
+  function createPawns() {
+    el.pawnLayer.innerHTML = '';
+    state.players.forEach((p) => {
+      const pawn = document.createElement('div');
+      pawn.className = `pawn ${p.className}`;
+      const img = document.createElement('img');
+      img.src = p.pawnSrc;
+      img.alt = '';
+      img.draggable = false;
+      pawn.appendChild(img);
+      el.pawnLayer.appendChild(pawn);
+      p.el = pawn;
+    });
+  }
+
+  // Coordenadas (em px, relativas ao tabuleiro) do peão na casa em que está.
+  function pawnXY(player) {
+    const cell = cellEls[player.position];
+    if (!cell || !player.el) return { x: 0, y: 0 };
+    const sharing = state.players.filter((p) => p.position === player.position);
+    const w = cell.offsetWidth;
+    const h = cell.offsetHeight;
+    const pw = player.el.offsetWidth;
+    const ph = player.el.offsetHeight;
+    let cx = cell.offsetLeft + w / 2;
+    if (sharing.length > 1) cx += (sharing.indexOf(player) === 0 ? -1 : 1) * w * 0.2;
+    const cy = cell.offsetTop + h * 0.58;
+    return { x: Math.round(cx - pw / 2), y: Math.round(cy - ph / 2) };
+  }
+
+  function setPawn(player, xy) {
+    player.xy = xy;
+    player.el.style.transform = `translate(${xy.x}px, ${xy.y}px)`;
+  }
+
+  function placeAllPawns(animate = true) {
+    state.players.forEach((p) => {
+      if (!p.el || p.el.classList.contains('hopping')) return;
+      p.el.classList.toggle('no-anim', !animate);
+      setPawn(p, pawnXY(p));
+    });
+    highlightCells();
+  }
+
+  async function hop(player, from, to) {
+    const pawn = player.el;
+    const dur = reduceMotion.matches ? 80 : 320;
+    const lift = reduceMotion.matches ? 0 : Math.max(16, pawn.offsetHeight * 0.5);
+    pawn.classList.add('hopping');
+    player.xy = to;
+    pawn.style.transform = `translate(${to.x}px, ${to.y}px)`;
+    if (pawn.animate) {
+      const anim = pawn.animate([
+        { transform: `translate(${from.x}px, ${from.y}px) scale(1)` },
+        { transform: `translate(${(from.x + to.x) / 2}px, ${(from.y + to.y) / 2 - lift}px) scale(1.08)`, offset: 0.5 },
+        { transform: `translate(${to.x}px, ${to.y}px) scale(1)` }
+      ], { duration: dur, easing: 'ease-in-out' });
+      try { await anim.finished; } catch (_) { /* cancelada */ }
+    }
+    pawn.classList.remove('hopping');
+  }
+
+  // Move o jogador casa a casa (steps pode ser negativo). Retorna false se o jogo foi reiniciado no meio.
+  async function moveBy(player, steps) {
+    const token = state.turnToken;
+    const target = Math.max(START, Math.min(FINISH, player.position + steps));
+    const dir = Math.sign(target - player.position);
+    while (player.position !== target) {
+      if (token !== state.turnToken) return false;
+      const from = player.xy || pawnXY(player);
+      player.position += dir;
+      Sound.play('step');
+      await hop(player, from, pawnXY(player));
+      placeAllPawns(); // reacomoda peões que dividem casa
+      await sleep(70);
+    }
+    renderPlayers();
+    return token === state.turnToken;
+  }
+
+  function highlightCells() {
+    const cur = currentPlayer();
+    cellEls.forEach((c, i) => c.classList.toggle('is-current', !!cur && state.phase !== 'over' && cur.position === i));
+  }
+
+  // ---------- Dados ----------
+  async function rollNumberDie() {
+    Sound.play('dice');
+    el.numberDie.classList.add('rolling');
+    const spins = reduceMotion.matches ? 1 : 9;
+    let value = 1;
+    for (let i = 0; i < spins; i++) {
+      let v;
+      do { v = randInt(1, 6); } while (v === value);
+      value = v;
+      el.numberDie.dataset.value = String(value);
+      await sleep(70);
+    }
+    value = randInt(1, 6);
+    el.numberDie.dataset.value = String(value);
+    el.numberDie.classList.remove('rolling');
+    el.numberBtn.setAttribute('aria-label', `Dado numérico: ${value}`);
+    return value;
+  }
+
+  async function rollColorDie() {
+    Sound.play('dice');
+    el.colorDie.classList.add('rolling');
+    el.colorDie.dataset.color = '';
+    const spins = reduceMotion.matches ? 1 : 8;
+    for (let i = 0; i < spins; i++) {
+      el.colorDie.dataset.color = i % 2 ? 'red' : 'blue';
+      await sleep(90);
+    }
+    const color = Math.random() < 0.5 ? 'red' : 'blue';
+    el.colorDie.classList.remove('rolling');
+    setColorDie(color);
+    return color;
+  }
+
+  function setColorDie(color) {
+    el.colorDie.dataset.color = color || '';
+    el.colorDie.querySelector('.color-die-text').textContent = color === 'blue' ? 'Azul' : color === 'red' ? 'Vermelho' : '';
+    el.colorBtn.setAttribute('aria-label', color ? `Dado de cor: ${color === 'blue' ? 'azul' : 'vermelho'}` : 'Dado de cor');
+  }
+
+  // ---------- Interface ----------
+  function setPhase(phase) {
+    state.phase = phase;
+    el.numberBtn.disabled = phase !== 'roll';
+    el.colorBtn.disabled = phase !== 'color';
+    el.numberBtn.classList.toggle('is-ready', phase === 'roll');
+    el.colorBtn.classList.toggle('is-ready', phase === 'color');
+    document.body.dataset.phase = phase;
+    if (phase === 'roll' || phase === 'color') {
+      const btn = phase === 'roll' ? el.numberBtn : el.colorBtn;
+      const openDlg = document.querySelector('dialog[open]');
+      if (!openDlg) btn.focus({ preventScroll: true });
+      else openDlg.addEventListener('close', () => {
+        if (state.phase === phase && !btn.disabled) btn.focus({ preventScroll: true });
+      }, { once: true });
+    }
+    highlightCells();
+  }
+
+  function setStatus(text) { el.status.textContent = text; }
+
+  function renderTurn() {
+    const p = currentPlayer();
+    el.turnName.textContent = p ? p.name : '—';
+    el.turnName.className = `turn-name ${p ? p.className : ''}`;
+    document.body.dataset.turn = p ? p.className : '';
+    renderPlayers();
+  }
+
+  function renderPlayers() {
+    el.playerList.innerHTML = '';
+    state.players.forEach((p, idx) => {
+      const li = document.createElement('li');
+      li.className = `player-card ${p.className}${idx === state.current && state.phase !== 'over' ? ' is-turn' : ''}`;
+      const progress = Math.round((p.position / FINISH) * 100);
+      li.innerHTML = `
+        <img src="${p.pawnSrc}" alt="" class="player-pawn">
+        <div class="player-info">
+          <p class="player-name"></p>
+          <p class="player-pos">Casa ${p.position + 1} de ${FINISH + 1}</p>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" aria-label="Progresso">
+            <span style="width:${progress}%"></span>
+          </div>
+          <p class="player-stats"><span class="tag tag-blue" title="Situações favoráveis">● ${p.stats.blue}</span> <span class="tag tag-red" title="Situações difíceis">● ${p.stats.red}</span></p>
+        </div>`;
+      li.querySelector('.player-name').textContent = p.name;
+      el.playerList.appendChild(li);
+    });
+  }
+
+  function log(text, kind = '') {
+    const li = document.createElement('li');
+    li.className = `log-item ${kind}`;
+    li.textContent = text;
+    el.logList.prepend(li);
+    while (el.logList.children.length > MAX_LOG) el.logList.lastElementChild.remove();
+  }
+
+  // Mostra a carta e espera o jogador clicar em "Continuar".
+  function showCard(card, color) {
+    const side = card[color];
+    const n = Math.abs(side.movement);
+    el.cardDialog.dataset.color = color;
+    $('cardIcon').textContent = card.icon;
+    $('cardKind').textContent = color === 'blue' ? 'Situação favorável' : 'Situação difícil';
+    $('cardTitle').textContent = card.title;
+    $('cardText').textContent = side.description;
+    $('cardMove').textContent = side.movement > 0
+      ? `Avance ${plural(n, 'casa', 'casas')}`
+      : `Volte ${plural(n, 'casa', 'casas')}`;
+    return openDialog(el.cardDialog, { lockEscape: true });
+  }
+
+  function openDialog(dialog, { lockEscape = false } = {}) {
+    return new Promise((resolve) => {
+      const onCancel = (e) => { if (lockEscape) e.preventDefault(); };
+      const onClose = () => {
+        dialog.removeEventListener('cancel', onCancel);
+        resolve(dialog.returnValue);
+      };
+      dialog.addEventListener('cancel', onCancel);
+      dialog.addEventListener('close', onClose, { once: true });
+      dialog.returnValue = '';
+      if (!dialog.open) dialog.showModal();
+    });
+  }
+
+  // ---------- Fluxo do jogo ----------
+  async function onRollNumber() {
+    if (state.phase !== 'roll') return;
+    const token = state.turnToken;
+    const p = currentPlayer();
+    setPhase('busy');
+    setColorDie('');
+    const n = await rollNumberDie();
+    if (token !== state.turnToken) return;
+    setStatus(`${p.name} tirou ${n}!`);
+    await sleep(250);
+    if (!(await moveBy(p, n))) return;
+
+    if (p.position === FINISH) {
+      log(`${p.name} tirou ${n}.`);
+      return win(p);
+    }
+
+    const card = cardAt(p.position);
+    if (card) {
+      log(`${p.name} tirou ${n} e foi para ${card.title}.`);
+      setStatus(`${p.name} chegou em ${card.icon} ${card.title}. Lance o dado de cor!`);
+      setPhase('color');
+    } else {
+      log(`${p.name} tirou ${n} e parou em uma casa livre.`);
+      setStatus(`${p.name} parou em uma casa livre. Sem efeito.`);
+      await sleep(700);
+      if (token === state.turnToken) nextTurn();
+    }
+  }
+
+  async function onRollColor() {
+    if (state.phase !== 'color') return;
+    const token = state.turnToken;
+    const p = currentPlayer();
+    const card = cardAt(p.position);
+    if (!card) { nextTurn(); return; }
+    setPhase('busy');
+    const color = await rollColorDie();
+    if (token !== state.turnToken) return;
+    p.stats[color]++;
+    renderPlayers();
+    Sound.play(color === 'blue' ? 'good' : 'bad');
+    await sleep(350);
+    await showCard(card, color);
+    if (token !== state.turnToken) return;
+
+    const mv = card[color].movement;
+    const n = Math.abs(mv);
+    log(`${card.title}: ${color === 'blue' ? 'azul' : 'vermelho'} — ${p.name} ${mv > 0 ? 'avança' : 'volta'} ${plural(n, 'casa', 'casas')}.`, color);
+    setStatus(`${p.name} ${mv > 0 ? 'avança' : 'volta'} ${plural(n, 'casa', 'casas')}.`);
+    if (!(await moveBy(p, mv))) return;
+    if (p.position === FINISH) return win(p);
+    await sleep(400);
+    if (token === state.turnToken) nextTurn();
+  }
+
+  function nextTurn() {
+    state.current = (state.current + 1) % state.players.length;
+    renderTurn();
+    setStatus(`${currentPlayer().name}, lance o dado numérico.`);
+    setPhase('roll');
+  }
+
+  function win(player) {
+    setPhase('over');
+    renderPlayers();
+    Sound.stop('music');
+    Sound.play('victory');
+    log(`🏆 ${player.name} chegou ao fim e venceu!`, 'win');
+    setStatus(`${player.name} venceu!`);
+
+    $('winTitle').textContent = `${player.name} venceu!`;
+    const summary = $('winSummary');
+    summary.innerHTML = '';
+    state.players.forEach((p) => {
+      const row = document.createElement('div');
+      row.className = `win-row ${p.className}`;
+      row.innerHTML = `<img src="${p.pawnSrc}" alt=""><div><strong></strong><span></span></div>`;
+      row.querySelector('strong').textContent = p.name;
+      row.querySelector('span').textContent =
+        `${plural(p.stats.blue, 'situação favorável', 'situações favoráveis')} e ${plural(p.stats.red, 'situação difícil', 'situações difíceis')}`;
+      summary.appendChild(row);
+    });
+    burstConfetti();
+    openDialog(el.winDialog).then((v) => {
+      if (state.phase !== 'over') return;
+      if (v === 'new') openSetup();
+      else startGame(state.players.map((p) => p.name));
+    });
+  }
+
+  function burstConfetti() {
+    if (reduceMotion.matches) return;
+    const colors = ['#2f7de1', '#e2453c', '#f5b81c', '#3bb273', '#9b5de5'];
+    el.confetti.innerHTML = '';
+    for (let i = 0; i < 80; i++) {
+      const s = document.createElement('span');
+      s.style.left = `${Math.random() * 100}%`;
+      s.style.background = colors[i % colors.length];
+      s.style.animationDelay = `${Math.random() * 0.6}s`;
+      s.style.animationDuration = `${2.2 + Math.random() * 1.6}s`;
+      s.style.setProperty('--drift', `${(Math.random() - 0.5) * 220}px`);
+      s.style.setProperty('--spin', `${Math.random() * 720 - 360}deg`);
+      el.confetti.appendChild(s);
+    }
+    setTimeout(() => { el.confetti.innerHTML = ''; }, 4500);
+  }
+
+  function startGame(names) {
+    state.turnToken++;
+    state.players = PLAYER_DEFS.map((def, i) => ({
+      name: (names[i] || '').trim() || def.defaultName,
+      pawnSrc: def.pawn,
+      className: def.className,
+      position: START,
+      stats: { blue: 0, red: 0 },
+      xy: null,
+      el: null
+    }));
+    // Evita nomes iguais (fica confuso saber de quem é a vez)
+    if (state.players[0].name.toLowerCase() === state.players[1].name.toLowerCase()) {
+      state.players[1].name += ' 2';
+    }
+    state.current = 0;
+    el.logList.innerHTML = '';
+    el.numberDie.dataset.value = '1';
+    setColorDie('');
+    createPawns();
+    placeAllPawns(false);
+    renderTurn();
+    log(`Começou! ${state.players.map((p) => p.name).join(' × ')}`);
+    setStatus(`${currentPlayer().name}, lance o dado numérico.`);
+    Sound.preload();
+    Sound.play('music');
+    setPhase('roll');
+  }
+
+  function openSetup() {
+    state.turnToken++;
+    setPhase('setup');
+    if (state.players.length) {
+      $('player1Name').value = state.players[0].name;
+      $('player2Name').value = state.players[1].name;
+    }
+    openDialog(el.setupDialog, { lockEscape: true });
+    setTimeout(() => $('player1Name').focus(), 50);
+  }
+
+  // ---------- Eventos ----------
+  el.numberBtn.addEventListener('click', onRollNumber);
+  el.colorBtn.addEventListener('click', onRollColor);
+
+  el.setupForm.addEventListener('submit', () => {
+    // method="dialog" fecha o diálogo sozinho
+    startGame([$('player1Name').value, $('player2Name').value]);
+  });
+
+  $('rulesBtn').addEventListener('click', () => openDialog(el.rulesDialog));
+  document.querySelectorAll('[data-open-rules]').forEach((b) =>
+    b.addEventListener('click', () => {
+      // Diálogos modais empilham: as regras abrem por cima da tela inicial
+      el.rulesDialog.showModal();
+    }));
+
+  $('restartBtn').addEventListener('click', () => {
+    if (state.phase === 'setup') return;
+    const ok = state.phase === 'over' || window.confirm('Reiniciar a partida? O progresso atual será perdido.');
+    if (!ok) return;
+    if (el.cardDialog.open) el.cardDialog.close();
+    if (el.winDialog.open) el.winDialog.close();
+    openSetup();
+  });
+
+  $('newPlayersBtn').addEventListener('click', () => el.winDialog.close('new'));
+
+  el.soundBtn.addEventListener('click', () => {
+    Sound.setEnabled(!Sound.isEnabled());
+    renderSoundButton();
+  });
+
+  // Espaço / Enter lançam o dado da vez (quando o foco não está em outro controle)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    if (document.querySelector('dialog[open]')) return;
+    if (e.target.closest && e.target.closest('button, input, a, textarea, select')) return;
+    e.preventDefault();
+    if (state.phase === 'roll') onRollNumber();
+    else if (state.phase === 'color') onRollColor();
+  });
+
+  // Recalcula posições quando o tamanho do tabuleiro muda
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => placeAllPawns(false)).observe(el.board);
+  } else {
+    window.addEventListener('resize', () => placeAllPawns(false));
+  }
+  const onLayoutChange = () => applyLayout();
+  if (portraitQuery.addEventListener) portraitQuery.addEventListener('change', onLayoutChange);
+  else portraitQuery.addListener(onLayoutChange);
+
+  // ---------- Início ----------
+  renderSoundButton();
+  buildBoard();
+  openSetup();
+})();
